@@ -2,9 +2,33 @@
 
 OneVideo is a lightweight macOS editor that turns photos and video clips into a single movie. Mix iPhone HDR footage, gain-map photos and SDR media on one timeline, add a soundtrack and export locally.
 
+![OneVideo previewing a sunset over a mountain lake with eight photos on the timeline and 4K output at 120 fps](docs/OneVideo.png)
+
+## Hardware-Accelerated Architecture
+
+OneVideo uses the GPU for image processing and dedicated video hardware for encoding. The Apple silicon build of v1.4 is about **2.7 MB** and has **no third-party dependencies**.
+
+### Metal GPU Rendering
+
+- A Metal-backed `CIContext` processes HDR in linear Rec. 2020 with 16-bit floating-point precision per channel.
+- The preview reuses an `MTLCommandQueue` and submits an `MTLCommandBuffer` for each redraw. Core Image renders directly into the drawable texture of an `MTKView`.
+- The view uses an `rgba16Float` pixel format and enables Extended Dynamic Range (EDR) on its `CAMetalLayer` for supported displays.
+
+### High-Performance Media Pipeline
+
+- AVFoundation uses VideoToolbox hardware encoders for HEVC Main 10 for HDR and HEVC or H.264 for SDR.
+- A `CVPixelBufferPool` recycles IOSurface-backed buffers. The exporter renders each photo once and reuses it across frames.
+- Separate audio and video queues let both streams progress concurrently.
+
+### Advanced Motion Processing
+
+- Smooth slides use raised-cosine ramps to ease into and out of motion. Motion blur varies with slide speed.
+- A custom Core Image kernel samples up to 16 positions per frame from the same pair of images, avoiding repeated video decoding and photo scaling.
+- `CADisplayLink` synchronizes preview with the display. Export computes slide positions at the selected frame rate, up to 240 fps.
+
 ## Build and run
 
-Use macOS 15 or later with a recent macOS SDK, the Swift compiler, Metal and hardware video encoding. The app uses Apple frameworks and has no third-party dependencies. The interface is in Traditional Chinese.
+Use macOS 15 or later with a recent macOS SDK, the Swift compiler, Metal and hardware video encoding. The interface is in Traditional Chinese.
 
 ```sh
 git clone https://github.com/Silvamind/OneVideo.git
@@ -14,14 +38,6 @@ open OneVideo.app
 ```
 
 The build script compiles for the current Mac's architecture and creates an ad hoc signed app in the project directory.
-
-## Create a video
-
-1. Drag files into the window, press **Command-O**, or select items from Photos. The timeline follows import order.
-2. Drag thumbnails to reorder clips. Set the duration for all photos or one at a time. Videos play at their original speed and full length unless trimmed.
-3. Choose an aspect ratio, adjust framing and select a transition. Press **Space** to preview.
-4. Optionally add a local soundtrack with **Command-Shift-M**. Adjust the preview volume independently of export loudness.
-5. Select the resolution, frame rate and dynamic range. Press **Command-E** to export.
 
 ## Export options
 
@@ -39,13 +55,3 @@ The build script compiles for the current Mac's architecture and creates an ad h
 **Motion.** A full smooth slide lasts 0.5 seconds, giving 60 transition frames at 120 fps and 120 at 240 fps. Short clips use shorter transitions. The renderer samples the slide at the export rate and keeps source video at its original speed. Preview smoothness depends on the display refresh rate.
 
 **Sound.** The soundtrack target ranges from −40 to −10 LUFS and defaults to −20 LUFS. OneVideo measures the music used on the timeline before mixing in the original video audio. The final readout includes both. The preview slider only affects local playback.
-
-## Tests
-
-```sh
-./build.sh test
-```
-
-The test suite generates temporary fixtures, exports movies and reads them back to check frame timing, slide motion, HDR highlights, audio sync and loudness. It requires access to Metal, hardware encoders and audio playback. Hardware support varies by Mac.
-
-Run `./build.sh test --stress` for longer timelines, or pass a local media path to `./build.sh test` to include an additional input.
