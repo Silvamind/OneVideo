@@ -1,0 +1,12 @@
+.DS_Store
+._*
+/.build/
+/DerivedData/
+/*.app/
+/Releases/
+*.dSYM/
+*.xcuserstate
+xcuserdata/
+/.onevideo-*
+/OneVideo-*.mp4
+/OneVideo-*.mov
